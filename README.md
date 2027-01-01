@@ -8,7 +8,7 @@ lyrics for the IBM Back-end Application Development Capstone Project.
 - Repository created from the provided IBM starter template.
 - Development environment initialized using `bin/setup.sh`.
 - Python version: 3.9.x.
-- Virtual environment: `~/venv`.
+- Virtual environment: `~/backend-songs-venv`.
 - Database: MongoDB.
 - Database driver: PyMongo.
 
