@@ -51,3 +51,106 @@ def parse_json(data):
 ######################################################################
 # INSERT CODE HERE
 ######################################################################
+
+@app.route("/health", methods=["GET"])
+def healthz():
+    """Report service liveness."""
+    return jsonify(status="OK"), 200
+
+
+@app.route("/count", methods=["GET"])
+def count():
+    """Return the number of songs in the collection."""
+    return {"count": db.songs.count_documents({})}, 200
+
+
+@app.route("/song", methods=["GET"])
+def songs():
+    """Return all songs in the collection."""
+    results = list(db.songs.find({}))
+    return {"songs": parse_json(results)}, 200
+
+@app.route("/song/<int:id>", methods=["GET"])
+def get_song_by_id(id):
+    """Retrieve a song by its public integer identifier."""
+    song = db.songs.find_one({"id": id})
+
+    if song is None:
+        return {"message": f"song with id {id} not found"}, 404
+
+    return parse_json(song), 200
+
+
+@app.route("/song", methods=["POST"])
+def create_song():
+    """Create a song and reject a duplicate public identifier."""
+    song_in = request.get_json(silent=True)
+
+    if (
+        not isinstance(song_in, dict)
+        or set(song_in) != {"id", "title", "lyrics"}
+        or type(song_in["id"]) is not int
+        or song_in["id"] < 0
+        or not isinstance(song_in["title"], str)
+        or not isinstance(song_in["lyrics"], str)
+    ):
+        return {"message": "invalid song"}, 400
+
+    duplicate_response = {
+        "Message": f"song with id {song_in['id']} already present"
+    }
+
+    if db.songs.find_one({"id": song_in["id"]}) is not None:
+        return duplicate_response, 302
+
+    try:
+        result = db.songs.insert_one(song_in)
+
+    except DuplicateKeyError:
+        return duplicate_response, 302
+
+    return {"inserted id": parse_json(result.inserted_id)}, 201
+
+@app.route("/song/<int:id>", methods=["PUT"])
+def update_song(id):
+    """Update song title or lyrics without changing its identifier."""
+    song = db.songs.find_one({"id": id})
+
+    if song is None:
+        return {"message": "song not found"}, 404
+
+    song_in = request.get_json(silent=True)
+
+    if (
+        not isinstance(song_in, dict)
+        or not song_in
+        or not set(song_in).issubset({"title", "lyrics"})
+        or any(not isinstance(value, str) for value in song_in.values())
+    ):
+        return {"message": "invalid song"}, 400
+
+    result = db.songs.update_one({"id": id}, {"$set": song_in})
+
+    if result.matched_count == 0:
+        return {"message": "song not found"}, 404
+
+    if result.modified_count == 0:
+        return {"message": "song found, but nothing updated"}, 200
+
+    updated_song = db.songs.find_one({"id": id})
+
+    if updated_song is None:
+        return {"message": "song not found"}, 404
+
+    return parse_json(updated_song), 201
+
+@app.route("/song/<int:id>", methods=["DELETE"])
+def delete_song(id):
+    """Delete a song by its public identifier."""
+    result = db.songs.delete_one({"id": id})
+
+    if result.deleted_count == 0:
+        return {"message": "song not found"}, 404
+
+    return "", 204
+
